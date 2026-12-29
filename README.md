@@ -43,6 +43,12 @@ python -m synthforge.cli repair-guardrail
 python -m synthforge.cli synth-string --example "  alice  =alice" --probe "  BOB  "
 ```
 
+## Run Web UI
+
+```bash
+python -m streamlit run synthforge/ui.py
+```
+
 ## Concrete Failure & Ambiguity Examples
 
 1. **Integer Guardrail (`clamp` / `verifier.py`)**:
