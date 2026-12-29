@@ -5,9 +5,8 @@ from __future__ import annotations
 import os
 
 import streamlit as st
-import z3
 
-from synthforge.cegis import CLAMP_CANDIDATES, CegisError, run_cegis
+from synthforge.cegis import CLAMP_CANDIDATES, CegisError, clamp_spec_z3, run_cegis
 from synthforge.guardrail import MockRepairGenerator, verify_with_repair
 from synthforge.pbe_strings import (
     STRING_CANDIDATES,
@@ -15,16 +14,6 @@ from synthforge.pbe_strings import (
     synthesize_from_examples,
 )
 from synthforge.verifier import VerificationUnknownError
-
-
-def _clamp_spec_z3(env: dict[str, z3.ArithRef], out: z3.ArithRef) -> z3.BoolRef:
-    """Formal specification for clamp(x, low, high) when low <= high."""
-    x, low, high = env["x"], env["low"], env["high"]
-    expected = z3.If(x < low, low, z3.If(x > high, high, x))
-    return z3.Implies(
-        low <= high,
-        z3.And(out >= low, out <= high, out == expected),
-    )
 
 
 def _parse_examples(raw: str) -> tuple[list[tuple[str, str]], list[str]]:
@@ -62,7 +51,7 @@ def main() -> None:
                 expr, history = run_cegis(
                     CLAMP_CANDIDATES,
                     ["x", "low", "high"],
-                    _clamp_spec_z3,
+                    clamp_spec_z3,
                     max_iters=int(max_iters),
                     timeout_ms=int(timeout_ms),
                 )
@@ -91,7 +80,7 @@ def main() -> None:
                 generator=MockRepairGenerator(),
                 spec_desc="clamp(x, low, high) within [low, high] when low <= high",
                 var_names=["x", "low", "high"],
-                spec_z3=_clamp_spec_z3,
+                spec_z3=clamp_spec_z3,
                 max_attempts=int(max_attempts),
             )
             if result.verified:
