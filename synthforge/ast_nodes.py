@@ -8,6 +8,17 @@ from dataclasses import dataclass
 import z3
 
 
+class AstError(ValueError):
+    """Raised when an AST node is constructed or evaluated with invalid inputs."""
+
+
+def _require_expr(node: object, field_name: str) -> None:
+    if not isinstance(node, Expr):
+        raise AstError(
+            f"Expected Expr for {field_name}, got {type(node).__name__}."
+        )
+
+
 class Expr(ABC):
     """Base class for integer guardrail AST expressions."""
 
@@ -26,10 +37,21 @@ class Var(Expr):
 
     name: str
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise AstError(f"Var.name must be a non-empty string, got {self.name!r}.")
+
     def eval_py(self, env: dict[str, int]) -> int:
-        return env[self.name]
+        if self.name not in env:
+            raise KeyError(f"Variable {self.name!r} is missing from Python environment.")
+        val = env[self.name]
+        if not isinstance(val, int) or isinstance(val, bool):
+            raise AstError(f"Variable {self.name!r} must be an int, got {type(val).__name__}.")
+        return val
 
     def to_z3(self, env: dict[str, z3.ArithRef]) -> z3.ArithRef:
+        if self.name not in env:
+            raise KeyError(f"Variable {self.name!r} is missing from Z3 environment.")
         return env[self.name]
 
 
@@ -38,6 +60,11 @@ class Const(Expr):
     """Integer constant literal."""
 
     value: int
+
+    def __post_init__(self) -> None:
+        # In Python, bool is a subclass of int; reject booleans explicitly.
+        if not isinstance(self.value, int) or isinstance(self.value, bool):
+            raise AstError(f"Const.value must be an int, got {type(self.value).__name__}.")
 
     def eval_py(self, env: dict[str, int]) -> int:
         return self.value
@@ -53,6 +80,10 @@ class Add(Expr):
     left: Expr
     right: Expr
 
+    def __post_init__(self) -> None:
+        _require_expr(self.left, "Add.left")
+        _require_expr(self.right, "Add.right")
+
     def eval_py(self, env: dict[str, int]) -> int:
         return self.left.eval_py(env) + self.right.eval_py(env)
 
@@ -66,6 +97,10 @@ class Sub(Expr):
 
     left: Expr
     right: Expr
+
+    def __post_init__(self) -> None:
+        _require_expr(self.left, "Sub.left")
+        _require_expr(self.right, "Sub.right")
 
     def eval_py(self, env: dict[str, int]) -> int:
         return self.left.eval_py(env) - self.right.eval_py(env)
@@ -82,6 +117,12 @@ class IteLe(Expr):
     right: Expr
     then_br: Expr
     else_br: Expr
+
+    def __post_init__(self) -> None:
+        _require_expr(self.left, "IteLe.left")
+        _require_expr(self.right, "IteLe.right")
+        _require_expr(self.then_br, "IteLe.then_br")
+        _require_expr(self.else_br, "IteLe.else_br")
 
     def eval_py(self, env: dict[str, int]) -> int:
         if self.left.eval_py(env) <= self.right.eval_py(env):
